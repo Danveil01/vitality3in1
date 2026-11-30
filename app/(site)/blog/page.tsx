@@ -41,7 +41,7 @@ export default async function BlogPage({
 
   return (
     <>
-      <PageBanner banner={blog.banner} dark shape="curvy" />
+      <PageBanner banner={blog.banner} dark />
       <section className="section">
         <div className="container blog-layout">
           <div>
