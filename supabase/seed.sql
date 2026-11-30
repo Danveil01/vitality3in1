@@ -120,8 +120,8 @@ insert into public.site_content (id, data) values ('main', $json${
   },
   "about": {
     "banner": {
-      "title": "The Vitality Way",
-      "subtitle": "About us",
+      "title": "About Us",
+      "subtitle": "The Vitality Way: pure, refreshing mineral water trusted by homes, businesses and communities since 2019",
       "image": "/images/page-banner.png"
     },
     "heritage": {
@@ -260,6 +260,7 @@ insert into public.site_content (id, data) values ('main', $json${
     "formText": "Fill out the form below and our team will get back to you as soon as possible.",
     "website": "",
     "mapQuery": "Techiman, Ghana",
+    "mapLink": "https://share.google/CQr3WL7Zwr5ur9vVz",
     "hours": [
       {
         "day": "Monday - Friday",

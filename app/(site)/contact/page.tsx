@@ -69,6 +69,11 @@ export default async function ContactPage() {
                 referrerPolicy="no-referrer-when-downgrade"
               />
             </div>
+            {contact.mapLink && (
+              <a className="btn btn--primary btn--sm map-directions" href={contact.mapLink} target="_blank" rel="noreferrer">
+                Get directions on Google Maps
+              </a>
+            )}
             <div className="hours-card">
               <h3>Business Hours</h3>
               <dl>

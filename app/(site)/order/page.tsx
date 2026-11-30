@@ -9,7 +9,7 @@ export default async function OrderPage({ searchParams }: { searchParams: Promis
   const { order, products, site } = await getContent();
   return (
     <>
-      <PageBanner banner={order.banner} dark />
+      <PageBanner banner={order.banner} dark shape="curvy" />
       <section className="section">
         <div className="container">
           <h2 className="h3">{order.formTitle}</h2>

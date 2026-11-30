@@ -80,6 +80,7 @@ export type Content = {
     formText: string;
     website: string;
     mapQuery: string;
+    mapLink?: string;
     hours: { day: string; time: string }[];
     hoursNote: string;
   };

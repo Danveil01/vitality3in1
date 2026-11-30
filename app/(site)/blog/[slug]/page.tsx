@@ -54,7 +54,7 @@ export default async function PostPage({ params }: Props) {
 
   return (
     <>
-      <PageBanner banner={blog.banner} dark />
+      <PageBanner banner={blog.banner} dark shape="curvy" />
       <section className="section">
         <div className="container blog-layout">
           <article className="article">

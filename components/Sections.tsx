@@ -4,9 +4,21 @@ import { money } from "@/lib/format";
 
 /* eslint-disable @next/next/no-img-element */
 
-export function PageBanner({ banner, dark = false }: { banner: Banner; dark?: boolean }) {
+/**
+ * Wavy page banner. The wave edges come from an SVG mask, so they stay fully visible
+ * at every screen size whatever picture is used. shape="curvy" gives deeper waves.
+ */
+export function PageBanner({
+  banner,
+  dark = false,
+  shape = "soft",
+}: {
+  banner: Banner;
+  dark?: boolean;
+  shape?: "soft" | "curvy";
+}) {
   return (
-    <section className={`page-banner ${dark ? "page-banner--dark" : ""}`}>
+    <section className={`page-banner page-banner--${shape} ${dark ? "page-banner--dark" : ""}`}>
       <img className="page-banner-bg" src={banner.image} alt="" />
       <div className="page-banner-text">
         <h1>{banner.title}</h1>
