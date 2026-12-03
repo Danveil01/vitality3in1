@@ -56,8 +56,20 @@ git push -u origin main
 ```bash
 npm install
 cp .env.example .env.local     # fill in the three Supabase values
-npm run dev                    # http://localhost:3000
+npm run dev                    # http://localhost:3000  (or npm run dev:fast)
 ```
+
+## Edit and preview online with StackBlitz
+This project is set up to run in StackBlitz (and other in-browser editors):
+- `npm run dev` uses the webpack bundler, which works in the browser. (`npm run dev:fast` uses Turbopack, for a normal computer.)
+- `.stackblitzrc` installs packages and starts the site automatically.
+
+1. Sign in to **stackblitz.com** with GitHub and open `stackblitz.com/github/<your-account>/vitality-website`.
+2. Create **`.env.local`** with your three Supabase values. Never commit it.
+3. If the site doesn't start by itself, run `npm install` then `npm run dev` in the terminal.
+4. Save changes back with the **Commit** button (top right).
+
+Vercel is unaffected: it always uses `npm run build`.
 
 ## Staff roles
 | Role | Can |
