@@ -56,17 +56,18 @@ git push -u origin main
 ```bash
 npm install
 cp .env.example .env.local     # fill in the three Supabase values
-npm run dev                    # http://localhost:3000  (or npm run dev:fast)
+npm run dev                    # http://localhost:3000
 ```
 
 ## Edit and preview online with StackBlitz
 This project is set up to run in StackBlitz (and other in-browser editors):
-- `npm run dev` uses the webpack bundler, which works in the browser. (`npm run dev:fast` uses Turbopack, for a normal computer.)
+- `npm run dev:web` uses the webpack bundler, which works in the browser. On a normal computer use `npm run dev` (Turbopack, faster).
 - `.stackblitzrc` installs packages and starts the site automatically.
 
 1. Sign in to **stackblitz.com** with GitHub and open `stackblitz.com/github/<your-account>/vitality-website`.
 2. Create **`.env.local`** with your three Supabase values. Never commit it.
-3. If the site doesn't start by itself, run `npm install` then `npm run dev` in the terminal.
+3. If the site doesn't start by itself, run `npm install` then `npm run dev:web` in the terminal.
+   Note: Supabase blocks secret keys inside the browser, so pages that read data can't fully preview in StackBlitz. Preview on Vercel or VS Code instead.
 4. Save changes back with the **Commit** button (top right).
 
 Vercel is unaffected: it always uses `npm run build`.
