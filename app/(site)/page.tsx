@@ -97,6 +97,19 @@ export default async function HomePage() {
               })}
             </ul>
             <div className="why-art">
+              {/* Phones: the feature icons slowly circle around the cart */}
+              <div className="why-orbit" aria-hidden>
+                {why.items.slice(0, 6).map((it, i, all) => {
+                  const Icon = featureIcons[it.icon] ?? featureIcons.shield;
+                  return (
+                    <span key={it.title} className="orb" style={{ ["--a" as string]: `${(360 / all.length) * i - 90}deg` }}>
+                      <span className="orb-in">
+                        <Icon size={22} />
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
               <img src={why.image} alt="Trolley loaded with Vitality sachet water bags" loading="lazy" />
             </div>
           </div>
@@ -126,6 +139,10 @@ export default async function HomePage() {
               ) : null
             )}
             <img className="process-man" src={process.image} alt="Vitality delivery staff holding bags of sachet water" loading="lazy" />
+          </div>
+          {/* Phones: the four steps take turns in front of the image; these dots show which step is showing. */}
+          <div className="process-dots" aria-hidden>
+            {[s1, s2, s3, s4].map((s, i) => (s ? <span key={i} className={`pd${i + 1}`}>{String(i + 1).padStart(2, "0")}</span> : null))}
           </div>
         </div>
       </section>
