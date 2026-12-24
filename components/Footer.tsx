@@ -11,6 +11,9 @@ export default function Footer({ site, products }: { site: Content["site"]; prod
         <div className="footer-brand">
           <Logo brand={site.brandName} logo={site.logo} light />
           <p className="footer-tagline">{site.tagline}</p>
+        </div>
+
+        <div className="footer-products">
           <h3>Products</h3>
           <ul>
             {products.map((p) => (
@@ -56,7 +59,10 @@ export default function Footer({ site, products }: { site: Content["site"]; prod
             <div>
               <small>Email</small>
               {site.emails.map((e) => (
-                <a key={e} href={`mailto:${e}`}>{e}</a>
+                <a key={e} href={`mailto:${e}`}>
+                  {e.split("@")[0]}@<wbr />
+                  {e.split("@")[1]}
+                </a>
               ))}
             </div>
           </div>

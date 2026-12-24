@@ -51,12 +51,12 @@ export function checkName(input: string): string | null {
 
 export function checkAddress(input: string): string | null {
   const a = input.trim().replace(/\s+/g, " ");
-  if (!a) return "Please enter your delivery address.";
-  const letters = [...a].filter((c) => LETTERS.test(c)).length;
-  const words = a.split(/[\s,]+/).filter((w) => [...w].filter((c) => LETTERS.test(c)).length >= 2);
-  const hasWord = words.some((w) => [...w].filter((c) => LETTERS.test(c)).length >= 3);
-  if (a.length < 8 || letters < 5 || !hasWord || words.length < 2)
-    return "Please enter a full delivery address: town, area and a landmark (e.g. Tanoso, near the Methodist church).";
+  if (!a) return "Please enter your town or area.";
+  // A town name alone is fine (e.g. "Techiman", "Tanoso"); a landmark is optional.
+  // Rejects junk like "Kk" or "VHH": needs a real word with a vowel (Ho and Wa are fine).
+  const words = a.split(/[\s,./-]+/).map((w) => [...w].filter((c) => LETTERS.test(c)).join(""));
+  const real = words.some((w) => w.length >= 2 && /[aeiouy]/i.test(w) && !/^(.)\1+$/i.test(w));
+  if (!real) return "Please enter your town or area (e.g. Techiman, Tanoso). You can add a landmark if you like.";
   return null;
 }
 

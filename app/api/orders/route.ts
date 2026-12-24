@@ -21,7 +21,10 @@ export async function POST(req: Request) {
   try {
     const order = await createWebsiteOrder(body);
     // Alerts go out after the customer gets their answer, so they never slow the form down.
-    after(() => alertNewOrder({ ...order, notes: typeof body.notes === "string" ? body.notes.slice(0, 500) : "" }));
+    if (!order.duplicate) {
+      const notes = typeof body.notes === "string" ? body.notes.slice(0, 500) : "";
+      after(() => alertNewOrder({ ...order, notes }));
+    }
     return NextResponse.json({ id: order.ref, phone: order.phone });
   } catch (e) {
     const status = e instanceof OrderError ? 400 : 500;

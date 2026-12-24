@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Product } from "@/lib/types";
-import { money, pricePerBag, whatsappHref } from "@/lib/format";
+import { money, pricePerBag } from "@/lib/format";
 import { checkContact, checkOrder, normalizeGhanaPhone, prettyPhone } from "@/lib/validate";
 
 type Errors = Record<string, string | undefined>;
@@ -133,7 +133,7 @@ export function ContactForm() {
 }
 
 /* ---------------- Order ---------------- */
-type Done = { id: string; phone: string; text: string };
+type Done = { id: string; phone: string };
 
 export function OrderForm({
   products,
@@ -141,14 +141,14 @@ export function OrderForm({
   deliveryFee,
   deliveryFeeNote,
   helpText,
-  whatsapp,
 }: {
   products: Product[];
   initialProduct?: string;
   deliveryFee: number | null;
   deliveryFeeNote: string;
   helpText: string;
-  whatsapp: string;
+  /** No longer used (orders reach the team automatically); kept so older pages still compile. */
+  whatsapp?: string;
 }) {
   const available = products.filter((p) => p.status === "available");
   const [productId, setProductId] = useState(
@@ -215,18 +215,12 @@ export function OrderForm({
             Thank you! Your order reference is <strong>{done.id}</strong>.
           </p>
           <div className="confirm-box">
-            <strong>One last step: confirm your order on WhatsApp</strong>
+            <strong>What happens next</strong>
             <p>
-              Tap the button below and press send. This confirms your order straight away and lets us know{" "}
-              <strong>{prettyPhone(done.phone)}</strong> is your number. We only deliver confirmed orders.
+              Our team has received your order. We will call you on <strong>{prettyPhone(done.phone)}</strong> shortly
+              to confirm it and arrange delivery. Please keep your phone close.
             </p>
-            <a className="btn btn--whatsapp" href={whatsappHref(whatsapp, done.text)} target="_blank" rel="noreferrer">
-              Confirm on WhatsApp
-            </a>
           </div>
-          <p className="muted">
-            No WhatsApp? No problem: we will call you on {prettyPhone(done.phone)} to confirm.
-          </p>
           <button className="btn btn--outline btn--sm" onClick={() => setDone(null)}>
             Place another order
           </button>
@@ -264,10 +258,7 @@ export function OrderForm({
           try {
             const res = await post("/api/orders", { ...data, productId, quantity: qty });
             const savedPhone = res.phone || normalizeGhanaPhone(data.phone) || data.phone;
-            const text =
-              `Hello Vitality, I confirm my order ${res.id}.\n` +
-              `${qty} x ${product?.shortName}\nName: ${data.name.trim()}\nPhone: ${prettyPhone(savedPhone)}\nAddress: ${data.address.trim()}`;
-            setDone({ id: res.id, phone: savedPhone, text });
+            setDone({ id: res.id, phone: savedPhone });
             setState("done");
             setPhone("");
             form.reset();
@@ -324,7 +315,7 @@ export function OrderForm({
           <div className="field span-2">
             <input
               name="address"
-              placeholder="Delivery Address: town, area and a landmark"
+              placeholder="Delivery town or area (landmark optional)"
               required
               maxLength={300}
               autoComplete="street-address"

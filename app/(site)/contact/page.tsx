@@ -36,7 +36,10 @@ export default async function ContactPage() {
                 <div>
                   <strong>Email</strong>
                   {site.emails.map((e) => (
-                    <a key={e} href={`mailto:${e}`}>{e}</a>
+                    <a key={e} href={`mailto:${e}`}>
+                      {e.split("@")[0]}@<wbr />
+                      {e.split("@")[1]}
+                    </a>
                   ))}
                 </div>
               </div>

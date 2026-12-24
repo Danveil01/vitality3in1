@@ -44,6 +44,29 @@ export async function createWebsiteOrder(input: Record<string, unknown>) {
 
   const unit = pricePerBag(product, quantity);
   const lineTotal = unit === null ? null : Math.round(unit * quantity * 100) / 100;
+
+  // Stop repeat orders: the same order again within 10 minutes is not saved twice (and no second
+  // alert goes out), and one number can place at most 3 orders an hour on the website.
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const { data: recent } = await db()
+    .from("orders")
+    .select("ref, created_at, order_items(product_id, quantity)")
+    .eq("phone", phone)
+    .eq("source", "website")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false });
+  if (recent?.length) {
+    const tenMinAgo = Date.now() - 10 * 60_000;
+    const same = recent.find(
+      (o) =>
+        new Date(o.created_at).getTime() > tenMinAgo &&
+        (o.order_items ?? []).some((i: { product_id: string; quantity: number }) => i.product_id === product.id && i.quantity === quantity)
+    );
+    if (same) return { ref: same.ref as string, duplicate: true as const, phone };
+    if (recent.length >= 3)
+      throw new OrderError("You have already placed several orders in the last hour. We will call you shortly. For anything urgent, please call us.");
+  }
+
   const deliveryDate = /^\d{4}-\d{2}-\d{2}$/.test(str(input.deliveryDate, 20)) ? str(input.deliveryDate, 20) : null;
 
   // Remember the customer (one per phone number) for the future management system.
@@ -84,7 +107,7 @@ export async function createWebsiteOrder(input: Record<string, unknown>) {
     await db().from("orders").delete().eq("id", order.id);
     throw new Error(itemError.message);
   }
-  return { ref, name, phone, address, email, quantity, productName: product.name, unit, lineTotal, deliveryDate };
+  return { ref, duplicate: false as const, name, phone, address, email, quantity, productName: product.name, unit, lineTotal, deliveryDate };
 }
 
 type OrderRow = {
