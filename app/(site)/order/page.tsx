@@ -19,7 +19,7 @@ export default async function OrderPage({ searchParams }: { searchParams: Promis
             initialProduct={product}
             deliveryFee={order.deliveryFee}
             deliveryFeeNote={order.deliveryFeeNote}
-            helpText={order.helpText}
+            helpText={order.helpText.replace(/\{phone\}/g, site.phones[0] ?? "")}
             whatsapp={site.whatsapp}
           />
         </div>

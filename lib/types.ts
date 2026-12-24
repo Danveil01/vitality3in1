@@ -32,7 +32,7 @@ export type Content = {
     logo: string;
     phones: string[];
     whatsapp: string;
-    email: string;
+    emails: string[];
     location: string;
     deliveryZones: string[];
     workingDays: string;
@@ -94,7 +94,7 @@ export type Content = {
   };
 };
 
-export type OrderStatus = "new" | "confirmed" | "delivered" | "cancelled";
+export type OrderStatus = "new" | "confirmed" | "unreachable" | "delivered" | "cancelled";
 
 export type OrderItem = {
   productId: string | null;
@@ -118,7 +118,11 @@ export type Order = {
   notes: string;
   subtotal: number | null;
   items: OrderItem[];
+  /** The customer's number is on the blocked list. */
+  blocked: boolean;
 };
+
+export type BlockedPhone = { phone: string; reason: string; createdAt: string };
 
 export type Message = {
   id: string;
@@ -139,5 +143,7 @@ export type TeamMember = {
   fullName: string;
   role: "admin" | "editor" | "sales";
   active: boolean;
+  /** "invited" = email sent, password not set yet. */
+  status: "active" | "invited" | "deactivated";
   createdAt: string;
 };

@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth";
+import { alertNewMessage } from "@/lib/services/notify";
 import { createMessage, deleteMessage, listMessages, setMessageRead } from "@/lib/services/inbox";
 
 /** Public: the contact form. */
@@ -9,7 +10,10 @@ export async function POST(req: Request) {
   if (typeof body.website === "string" && body.website) return NextResponse.json({ ok: true });
   try {
     const result = await createMessage(body);
-    return NextResponse.json(result, { status: "error" in result ? 400 : 200 });
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+    const m = result.message;
+    after(() => alertNewMessage(m));
+    return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Could not send your message. Please call us." }, { status: 500 });
   }

@@ -11,7 +11,7 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const path = request.nextUrl.pathname;
   const hasSession = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
-  const isLogin = path.startsWith("/admin/login");
+  const isLogin = path.startsWith("/admin/login") || path.startsWith("/admin/set-password");
 
   let signedIn = false;
   if (url && key && hasSession) {

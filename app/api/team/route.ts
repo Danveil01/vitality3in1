@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth";
-import { addMember, listTeam, removeMember, TeamError, updateMember } from "@/lib/services/team";
+import { siteUrl } from "@/lib/site-url";
+import {
+  addMember,
+  inviteMember,
+  listTeam,
+  removeMember,
+  resendInvite,
+  TeamError,
+  updateMember,
+} from "@/lib/services/team";
 
 const fail = (e: unknown) =>
   NextResponse.json({ error: (e as Error).message }, { status: e instanceof TeamError ? 400 : 500 });
@@ -11,12 +20,15 @@ export async function GET() {
   return NextResponse.json(await listTeam());
 }
 
+/** Add a member: by email invite (normal), or with a temporary password (fallback). */
 export async function POST(req: Request) {
   const auth = await requireStaff("manageTeam");
   if (auth instanceof Response) return auth;
   try {
     const b = await req.json();
-    await addMember({ email: String(b.email ?? ""), fullName: String(b.fullName ?? ""), role: b.role, password: String(b.password ?? "") });
+    const member = { email: String(b.email ?? ""), fullName: String(b.fullName ?? ""), role: b.role };
+    if (b.password) await addMember({ ...member, password: String(b.password) });
+    else await inviteMember(member, `${siteUrl(req)}/admin/set-password`);
     return NextResponse.json(await listTeam());
   } catch (e) {
     return fail(e);
@@ -27,8 +39,9 @@ export async function PATCH(req: Request) {
   const auth = await requireStaff("manageTeam");
   if (auth instanceof Response) return auth;
   try {
-    const { id, ...changes } = await req.json();
-    await updateMember(String(id), changes, auth.id);
+    const { id, resend, ...changes } = await req.json();
+    if (resend) await resendInvite(String(id), `${siteUrl(req)}/admin/set-password`);
+    else await updateMember(String(id), changes, auth.id);
     return NextResponse.json(await listTeam());
   } catch (e) {
     return fail(e);

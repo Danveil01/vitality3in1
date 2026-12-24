@@ -11,6 +11,9 @@ export type EditorContext = { categories: string[] };
 const LABELS: Record<string, string> = {
   cta: "Call-to-action bar",
   whatsapp: "WhatsApp number",
+  emails: "Email addresses",
+  phones: "Phone numbers",
+  helpText: "Help line under the order summary",
   priceSingle: "Price per bag (single)",
   priceBulk: "Price per bag (bulk)",
   bulkFrom: "Bulk price starts at (bags)",
@@ -28,11 +31,15 @@ const LABELS: Record<string, string> = {
 };
 
 const HINTS: Record<string, string> = {
-  whatsapp: "Country code + number, digits only. Example: 233537930223",
+  whatsapp: "Country code + number, digits only. Example: 233537930323",
   body: "Leave an empty line between paragraphs. Start a line with “## ” for a heading and “- ” for a bullet point.",
   slug: "Part of the page link: /blog/your-slug. Leave empty to build it from the title.",
   id: "Short code used in order links. Letters, numbers and dashes.",
-  bulkFrom: "Orders of this many bags or more get the bulk price.",
+  bulkFrom: "The number of bags where the price changes. Example: 30 means 1–29 bags pay the single price and 30 bags or more pay the bulk price.",
+  emails: "Shown on the Contact page and in the footer. The first one is the main address.",
+  phones: "The first number is also used in the order page help line.",
+  copyright: "{year} is replaced with the current year automatically (e.g. © 2019–{year} → © 2019–2027 next year).",
+  helpText: "{phone} is replaced with the first phone number from Contact info & footer.",
   deliveryFee: "Leave empty to show the note below instead of a price.",
   priceSingle: "Leave empty while the product is coming soon.",
   mapQuery: "What the map shows: a place name, or exact coordinates like 7.5862, -1.9381 (in Google Maps, right-click your pin and click the numbers to copy them).",
@@ -256,8 +263,8 @@ export default function FieldEditor({
     input = (
       <input
         type="number"
-        step="0.01"
-        min={0}
+        step={name === "bulkFrom" ? 1 : 0.01}
+        min={name === "bulkFrom" ? 2 : 0}
         value={value ?? ""}
         placeholder="Not set"
         onChange={(e) => onChange(e.target.value === "" ? (isNullableNumber(name) ? null : 0) : Number(e.target.value))}

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Content, Message, Order, OrderStatus, Post, Product, Subscriber, TeamMember } from "@/lib/types";
+import type { BlockedPhone, Content, Message, Order, OrderStatus, Post, Product, Subscriber, TeamMember } from "@/lib/types";
 import { formatDate, money, telHref, whatsappHref } from "@/lib/format";
+import { intlPhone, prettyPhone } from "@/lib/validate";
 import { browserClient } from "@/lib/supabase/browser";
 import FieldEditor from "./FieldEditor";
 
@@ -82,7 +83,13 @@ export default function Dashboard() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrdersState] = useState<Order[]>([]);
+  const [blocked, setBlocked] = useState<BlockedPhone[]>([]);
+  const setOrders = useCallback((data: { orders: Order[]; blocked: BlockedPhone[] } | Order[]) => {
+    if (Array.isArray(data)) return setOrdersState(data);
+    setOrdersState(data.orders);
+    setBlocked(data.blocked ?? []);
+  }, []);
   const [messages, setMessages] = useState<Message[]>([]);
   const [subs, setSubs] = useState<Subscriber[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -102,10 +109,10 @@ export default function Dashboard() {
       has("handleMessages") ? jsonFetch("/api/messages").catch(() => null) : null,
       has("viewSubscribers") ? jsonFetch("/api/newsletter").catch(() => null) : null,
     ]);
-    if (Array.isArray(o)) setOrders(o);
+    if (o && (Array.isArray(o) || Array.isArray(o.orders))) setOrders(o);
     if (Array.isArray(m)) setMessages(m);
     if (Array.isArray(s)) setSubs(s);
-  }, []);
+  }, [setOrders]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -241,7 +248,7 @@ export default function Dashboard() {
         </nav>
         <div className="a-side-foot">
           <div className="a-me">
-            <strong>{me.fullName || me.email}</strong>
+            <strong>{me.fullName || me.email.split("@")[0]}</strong>
             <small>{me.role}</small>
           </div>
           <Link href="/" target="_blank">View website ↗</Link>
@@ -251,16 +258,16 @@ export default function Dashboard() {
 
       <div className="a-main">
         <header className="a-top">
-          <button className="a-menu" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
-          <div>
+          <div className="a-top-row">
+            <button className="a-menu" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
             <h1>{current?.label ?? titles[tab]}</h1>
-            {current && <p>{current.help}</p>}
+            {current?.page && (
+              <Link className="a-btn a-btn--ghost a-preview" href={current.page} target="_blank" title="Preview page">
+                <span className="a-preview-text">Preview page </span>↗
+              </Link>
+            )}
           </div>
-          {current?.page && (
-            <Link className="a-btn a-btn--ghost" href={current.page} target="_blank">
-              Preview page ↗
-            </Link>
-          )}
+          {current && <p>{current.help}</p>}
         </header>
 
         {(dirty || saving) && (
@@ -306,11 +313,11 @@ export default function Dashboard() {
               {tab === "order" && <FieldEditor name="order" value={content.order} ctx={ctx} onChange={(v) => set("order", v)} />}
             </>
           )}
-          {tab === "orders" && may("handleOrders") && <OrdersView orders={orders} setOrders={setOrders} flash={flash} />}
+          {tab === "orders" && may("handleOrders") && <OrdersView orders={orders} blocked={blocked} setOrders={setOrders} flash={flash} />}
           {tab === "messages" && may("handleMessages") && <MessagesView messages={messages} setMessages={setMessages} />}
           {tab === "subscribers" && may("viewSubscribers") && <SubscribersView subs={subs} setSubs={setSubs} />}
           {tab === "team" && may("manageTeam") && <TeamView me={me} flash={flash} />}
-          {tab === "account" && <AccountView me={me} flash={flash} />}
+          {tab === "account" && <AccountView me={me} setMe={setMe} flash={flash} />}
         </div>
       </div>
 
@@ -320,6 +327,13 @@ export default function Dashboard() {
 }
 
 /* ---------------- helpers ---------------- */
+const STATUS_SHORT: Record<OrderStatus, string> = {
+  new: "Pending",
+  confirmed: "Confirmed",
+  unreachable: "Unreachable",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
 const bagsIn = (o: Order) => o.items.reduce((s, i) => s + i.quantity, 0);
 const itemsText = (o: Order) => o.items.map((i) => `${i.quantity} × ${i.productName}`).join(", ");
 
@@ -345,13 +359,21 @@ function Overview({
   const live = orders.filter((o) => o.status !== "cancelled");
   return (
     <>
-      <p className="a-welcome">Welcome, {me.fullName || me.email}.</p>
+      <p className="a-welcome">
+        {me.fullName ? `Welcome, ${me.fullName.split(" ")[0]}.` : "Welcome back."}
+        {!me.fullName && (
+          <>
+            {" "}
+            <button className="a-linkish" onClick={() => go("account")}>Add your name</button>
+          </>
+        )}
+      </p>
       <div className="a-stats">
         {may("handleOrders") && (
           <>
             <button className="a-stat" onClick={() => go("orders")}>
               <strong>{orders.filter((o) => o.status === "new").length}</strong>
-              <span>New orders to confirm</span>
+              <span>Orders to confirm</span>
             </button>
             <div className="a-stat">
               <strong>{orders.filter((o) => o.createdAt.startsWith(today)).length}</strong>
@@ -359,7 +381,7 @@ function Overview({
             </div>
             <div className="a-stat">
               <strong>{live.reduce((s, o) => s + bagsIn(o), 0)}</strong>
-              <span>Bags ordered (last 500 orders)</span>
+              <span>Bags ordered (recent)</span>
             </div>
           </>
         )}
@@ -389,25 +411,20 @@ function Overview({
           {orders.length === 0 ? (
             <p className="a-empty">No orders yet. Orders placed on the website appear here.</p>
           ) : (
-            <div className="a-table-wrap">
-              <table className="a-table">
-                <thead>
-                  <tr><th>Ref</th><th>Date</th><th>Customer</th><th>Items</th><th>Subtotal</th><th>Status</th></tr>
-                </thead>
-                <tbody>
-                  {orders.slice(0, 5).map((o) => (
-                    <tr key={o.id}>
-                      <td>{o.ref}</td>
-                      <td>{formatDate(o.createdAt)}</td>
-                      <td>{o.name}</td>
-                      <td>{itemsText(o)}</td>
-                      <td>{money(o.subtotal)}</td>
-                      <td><span className={`a-status s-${o.status}`}>{o.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="a-mini-orders">
+              {orders.slice(0, 5).map((o) => (
+                <li key={o.id}>
+                  <button onClick={() => go("orders")}>
+                    <span className="a-mini-top">
+                      <strong>{o.ref}</strong>
+                      <span className={`a-status s-${o.status}`}>{STATUS_SHORT[o.status]}</span>
+                    </span>
+                    <span>{o.name} · {itemsText(o)}</span>
+                    <span className="a-muted">{formatDate(o.createdAt)} · <b>{money(o.subtotal)}</b></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}
@@ -428,30 +445,54 @@ function Overview({
 }
 
 /* ---------------- Orders ---------------- */
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  new: "Pending: not confirmed",
+  confirmed: "Confirmed",
+  unreachable: "Unreachable / wrong number",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+const FILTERS: { id: OrderStatus | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "new", label: "Pending" },
+  { id: "confirmed", label: "Confirmed" },
+  { id: "unreachable", label: "Unreachable" },
+  { id: "delivered", label: "Delivered" },
+  { id: "cancelled", label: "Cancelled" },
+];
+
 function OrdersView({
   orders,
+  blocked,
   setOrders,
   flash,
 }: {
   orders: Order[];
-  setOrders: (o: Order[]) => void;
+  blocked: BlockedPhone[];
+  setOrders: (o: { orders: Order[]; blocked: BlockedPhone[] }) => void;
   flash: (t: string, e?: boolean) => void;
 }) {
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
   const list = orders.filter((o) => filter === "all" || o.status === filter);
-  const patch = async (body: object) => {
+  const patch = async (body: object, ok?: string) => {
     try {
       setOrders(await jsonFetch("/api/orders", { method: "PATCH", body: JSON.stringify(body) }));
+      if (ok) flash(ok);
     } catch (e) {
       flash((e as Error).message, true);
     }
   };
   return (
     <>
+      <p className="a-hint a-orders-help">
+        Every new order starts as <b>Pending</b>. Call or WhatsApp the customer, then mark it <b>Confirmed</b> (ready for
+        delivery) or <b>Unreachable</b>. Only confirmed orders can be marked Delivered. Unreachable orders close
+        automatically after 48 hours.
+      </p>
       <div className="a-filters">
-        {(["all", "new", "confirmed", "delivered", "cancelled"] as const).map((f) => (
-          <button key={f} className={filter === f ? "is-active" : ""} onClick={() => setFilter(f)}>
-            {f === "all" ? "All" : f} ({f === "all" ? orders.length : orders.filter((o) => o.status === f).length})
+        {FILTERS.map((f) => (
+          <button key={f.id} className={filter === f.id ? "is-active" : ""} onClick={() => setFilter(f.id)}>
+            {f.label} ({f.id === "all" ? orders.length : orders.filter((o) => o.status === f.id).length})
           </button>
         ))}
         <a className="a-btn a-btn--ghost" href={`data:text/csv;charset=utf-8,${encodeURIComponent(toCsv(orders))}`} download="vitality-orders.csv">
@@ -461,22 +502,24 @@ function OrdersView({
       {list.length === 0 && <p className="a-empty">No orders here.</p>}
       <div className="a-cards">
         {list.map((o) => (
-          <article key={o.id} className="a-card a-order">
+          <article key={o.id} className={`a-card a-order st-${o.status}`}>
             <header>
               <div>
                 <strong>{o.ref}</strong>
                 <small>{new Date(o.createdAt).toLocaleString("en-GB")} · {o.source}</small>
               </div>
               <select value={o.status} onChange={(e) => patch({ id: o.id, status: e.target.value })} className={`s-${o.status}`}>
-                <option value="new">New</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="delivered">Delivered</option>
-                <option value="cancelled">Cancelled</option>
+                {(Object.keys(STATUS_LABEL) as OrderStatus[]).map((st) => (
+                  <option key={st} value={st} disabled={st === "delivered" && !["confirmed", "delivered"].includes(o.status)}>
+                    {STATUS_LABEL[st]}
+                  </option>
+                ))}
               </select>
             </header>
+            {o.blocked && <p className="a-blocked-note">⚠ This number is on the blocked list.</p>}
             <dl>
               <dt>Customer</dt><dd>{o.name}</dd>
-              <dt>Phone</dt><dd><a href={telHref(o.phone)}>{o.phone}</a></dd>
+              <dt>Phone</dt><dd><a href={telHref(o.phone)}>{prettyPhone(o.phone)}</a></dd>
               {o.email && (<><dt>Email</dt><dd><a href={`mailto:${o.email}`}>{o.email}</a></dd></>)}
               <dt>Address</dt><dd>{o.address}</dd>
               <dt>Items</dt>
@@ -491,16 +534,39 @@ function OrdersView({
               {o.deliveryDate && (<><dt>Deliver on</dt><dd>{formatDate(o.deliveryDate)}</dd></>)}
               {o.notes && (<><dt>Notes</dt><dd>{o.notes}</dd></>)}
             </dl>
+            {o.status === "new" && (
+              <div className="a-confirm-row">
+                <button className="a-btn a-btn--primary" onClick={() => patch({ id: o.id, status: "confirmed" }, `${o.ref} confirmed`)}>
+                  ✓ Mark confirmed
+                </button>
+                <button className="a-btn a-btn--ghost" onClick={() => patch({ id: o.id, status: "unreachable" }, `${o.ref} marked unreachable`)}>
+                  Unreachable / wrong number
+                </button>
+              </div>
+            )}
             <footer>
               <a className="a-btn a-btn--ghost" href={telHref(o.phone)}>Call</a>
               <a
                 className="a-btn a-btn--ghost"
                 target="_blank"
                 rel="noreferrer"
-                href={whatsappHref(o.phone.replace(/^0/, "233"), `Hello ${o.name}, this is Vitality. We have received your order ${o.ref} (${itemsText(o)}).`)}
+                href={whatsappHref(intlPhone(o.phone), `Hello ${o.name}, this is Vitality. We have received your order ${o.ref} (${itemsText(o)}). Please reply to confirm.`)}
               >
                 WhatsApp customer
               </a>
+              {o.blocked ? (
+                <button className="a-btn a-btn--ghost" onClick={() => patch({ unblock: o.phone }, "Number unblocked")}>Unblock number</button>
+              ) : (
+                <button
+                  className="a-btn a-btn--ghost"
+                  onClick={() => {
+                    if (!confirm(`Block ${prettyPhone(o.phone)}? This number will not be able to order on the website.`)) return;
+                    patch({ block: o.phone, reason: `Order ${o.ref}` }, "Number blocked");
+                  }}
+                >
+                  Block number
+                </button>
+              )}
               <button className="a-btn a-btn--danger" onClick={() => confirm("Delete this order permanently?") && patch({ id: o.id, remove: true })}>
                 Delete
               </button>
@@ -508,6 +574,25 @@ function OrdersView({
           </article>
         ))}
       </div>
+
+      <section className="a-card">
+        <h2>Blocked numbers ({blocked.length})</h2>
+        {blocked.length === 0 ? (
+          <p className="a-empty">No blocked numbers. Use “Block number” on an order that keeps coming back fake.</p>
+        ) : (
+          <ul className="a-blocked">
+            {blocked.map((b) => (
+              <li key={b.phone}>
+                <div>
+                  <strong>{prettyPhone(b.phone)}</strong>
+                  <small>{b.reason || "Blocked"} · {formatDate(b.createdAt)}</small>
+                </div>
+                <button className="a-btn a-btn--ghost" onClick={() => patch({ unblock: b.phone }, "Number unblocked")}>Unblock</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }
@@ -600,10 +685,18 @@ function SubscribersView({ subs, setSubs }: { subs: Subscriber[]; setSubs: (s: S
 }
 
 /* ---------------- Team (admin only) ---------------- */
+const MEMBER_STATUS: Record<TeamMember["status"], string> = {
+  active: "Active",
+  invited: "Invited: waiting to set password",
+  deactivated: "Deactivated",
+};
+
 function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => void }) {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ fullName: "", email: "", role: "sales", password: "" });
+  const blank = { fullName: "", email: "", role: "sales", password: "" };
+  const [form, setForm] = useState(blank);
+  const [usePassword, setUsePassword] = useState(false);
 
   useEffect(() => {
     jsonFetch("/api/team").then(setTeam).catch((e) => flash(e.message, true));
@@ -626,13 +719,18 @@ function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => vo
   return (
     <>
       <section className="a-card">
-        <h2>Add a team member</h2>
-        <p className="a-hint">They sign in at /admin with this email and password, and can change the password in My account.</p>
+        <h2>Invite a team member</h2>
+        <p className="a-hint">
+          {usePassword
+            ? "They sign in at /admin with this email and the temporary password, then change it in My account."
+            : "We email them a link. They click it, choose their own password and land in the dashboard."}
+        </p>
         <form
           className="a-team-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await call("POST", form, "Team member added")) setForm({ fullName: "", email: "", role: "sales", password: "" });
+            const body = usePassword ? form : { ...form, password: "" };
+            if (await call("POST", body, usePassword ? "Team member added" : `Invite sent to ${form.email}`)) setForm(blank);
           }}
         >
           <input placeholder="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
@@ -642,55 +740,90 @@ function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => vo
             <option value="editor">{ROLE_LABEL.editor}</option>
             <option value="admin">{ROLE_LABEL.admin}</option>
           </select>
-          <input placeholder="Temporary password (8+ characters)" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-          <button className="a-btn a-btn--primary" disabled={busy}>Add member</button>
+          {usePassword && (
+            <input placeholder="Temporary password (8+ characters)" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+          )}
+          <button className="a-btn a-btn--primary" disabled={busy}>
+            {busy ? "Please wait…" : usePassword ? "Add member" : "Send invite"}
+          </button>
         </form>
+        <button type="button" className="a-linkish a-small" onClick={() => setUsePassword((v) => !v)}>
+          {usePassword ? "← Send an email invite instead" : "Email not arriving? Set a temporary password instead"}
+        </button>
       </section>
 
       <section className="a-card">
-        <h2>Team</h2>
-        <div className="a-table-wrap">
-          <table className="a-table">
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {team.map((t) => (
-                <tr key={t.id} className={t.active ? "" : "a-inactive"}>
-                  <td>{t.fullName || "—"}{t.id === me.id && <span className="a-tag"> you</span>}</td>
-                  <td>{t.email}</td>
-                  <td>
-                    <select value={t.role} disabled={busy} onChange={(e) => call("PATCH", { id: t.id, role: e.target.value }, "Role updated")}>
-                      <option value="admin">Admin</option>
-                      <option value="editor">Editor</option>
-                      <option value="sales">Sales</option>
-                    </select>
-                  </td>
-                  <td>{t.active ? "Active" : "Deactivated"}</td>
-                  <td className="a-row-actions">
-                    <button
-                      className="a-btn a-btn--ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        const pw = prompt(`New password for ${t.email} (8+ characters):`);
-                        if (pw) call("PATCH", { id: t.id, password: pw }, "Password changed");
-                      }}
-                    >
-                      Reset password
-                    </button>
-                    {t.id !== me.id && (
-                      <>
-                        <button className="a-btn a-btn--ghost" disabled={busy} onClick={() => call("PATCH", { id: t.id, active: !t.active }, t.active ? "Deactivated" : "Reactivated")}>
-                          {t.active ? "Deactivate" : "Reactivate"}
-                        </button>
-                        <button className="a-btn a-btn--danger" disabled={busy} onClick={() => confirm(`Remove ${t.email} permanently?`) && call("DELETE", { id: t.id }, "Removed")}>
-                          Remove
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <h2>Team ({team.length})</h2>
+        <div className="a-team-list">
+          {team.map((t) => (
+            <article key={t.id} className={`a-member is-${t.status}`}>
+              <div className="a-member-head">
+                <div>
+                  <strong>
+                    {t.fullName || t.email.split("@")[0]}
+                    {t.id === me.id && <span className="a-tag">you</span>}
+                  </strong>
+                  <small>{t.email}</small>
+                </div>
+                <span className={`a-pill p-${t.status}`}>{MEMBER_STATUS[t.status]}</span>
+              </div>
+              <div className="a-member-controls">
+                <label>
+                  <span>Role</span>
+                  <select value={t.role} disabled={busy} onChange={(e) => call("PATCH", { id: t.id, role: e.target.value }, "Role updated")}>
+                    <option value="admin">Admin</option>
+                    <option value="editor">Editor</option>
+                    <option value="sales">Sales</option>
+                  </select>
+                </label>
+                <div className="a-row-actions">
+                  {t.status === "invited" ? (
+                    <>
+                      <button className="a-btn a-btn--ghost" disabled={busy} onClick={() => call("PATCH", { id: t.id, resend: true }, `Invite sent again to ${t.email}`)}>
+                        Resend invite
+                      </button>
+                      <button className="a-btn a-btn--danger" disabled={busy} onClick={() => confirm(`Cancel the invite for ${t.email}?`) && call("DELETE", { id: t.id }, "Invite cancelled")}>
+                        Cancel invite
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="a-btn a-btn--ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          const name = prompt("Full name:", t.fullName);
+                          if (name && name.trim()) call("PATCH", { id: t.id, fullName: name }, "Name updated");
+                        }}
+                      >
+                        Edit name
+                      </button>
+                      <button
+                        className="a-btn a-btn--ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          const pw = prompt(`New password for ${t.email} (8+ characters):`);
+                          if (pw) call("PATCH", { id: t.id, password: pw }, "Password changed");
+                        }}
+                      >
+                        Reset password
+                      </button>
+                      {t.id !== me.id && (
+                        <>
+                          <button className="a-btn a-btn--ghost" disabled={busy} onClick={() => call("PATCH", { id: t.id, active: !t.active }, t.active ? "Deactivated" : "Reactivated")}>
+                            {t.active ? "Deactivate" : "Reactivate"}
+                          </button>
+                          <button className="a-btn a-btn--danger" disabled={busy} onClick={() => confirm(`Remove ${t.email} permanently?`) && call("DELETE", { id: t.id }, "Removed")}>
+                            Remove
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
     </>
@@ -698,34 +831,66 @@ function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => vo
 }
 
 /* ---------------- My account ---------------- */
-function AccountView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => void }) {
+function AccountView({
+  me,
+  setMe,
+  flash,
+}: {
+  me: Me;
+  setMe: (m: Me) => void;
+  flash: (t: string, e?: boolean) => void;
+}) {
+  const [name, setName] = useState(me.fullName);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <section className="a-card">
-      <h2>{me.fullName || me.email}</h2>
-      <p className="a-hint">{me.email} · {ROLE_LABEL[me.role]}</p>
-      <form
-        className="a-team-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (pw !== pw2) return flash("The two passwords don't match", true);
-          setBusy(true);
-          const { error } = await browserClient().auth.updateUser({ password: pw });
-          setBusy(false);
-          if (error) flash(error.message, true);
-          else {
-            flash("Password changed");
-            setPw("");
-            setPw2("");
-          }
-        }}
-      >
-        <input type="password" placeholder="New password (8+ characters)" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} required />
-        <input type="password" placeholder="Repeat new password" minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} required />
-        <button className="a-btn a-btn--primary" disabled={busy}>Change password</button>
-      </form>
-    </section>
+    <>
+      <section className="a-card">
+        <h2>Your name</h2>
+        <p className="a-hint">{me.email} · {ROLE_LABEL[me.role]}</p>
+        <form
+          className="a-team-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              setMe(await jsonFetch("/api/me", { method: "PATCH", body: JSON.stringify({ fullName: name }) }));
+              flash("Name saved");
+            } catch (er) {
+              flash((er as Error).message, true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <input placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+          <button className="a-btn a-btn--primary" disabled={busy}>Save name</button>
+        </form>
+      </section>
+      <section className="a-card">
+        <h2>Change password</h2>
+        <form
+          className="a-team-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (pw !== pw2) return flash("The two passwords don't match", true);
+            setBusy(true);
+            const { error } = await browserClient().auth.updateUser({ password: pw, data: { password_set: true } });
+            setBusy(false);
+            if (error) flash(error.message, true);
+            else {
+              flash("Password changed");
+              setPw("");
+              setPw2("");
+            }
+          }}
+        >
+          <input type="password" placeholder="New password (8+ characters)" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} required />
+          <input type="password" placeholder="Repeat new password" minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} required />
+          <button className="a-btn a-btn--primary" disabled={busy}>Change password</button>
+        </form>
+      </section>
+    </>
   );
 }

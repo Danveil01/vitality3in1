@@ -1,0 +1,152 @@
+{
+ "site": {
+  "brandName": 0,
+  "tagline": 0,
+  "logo": 0,
+  "phones": [],
+  "whatsapp": 0,
+  "emails": [],
+  "location": 0,
+  "deliveryZones": [],
+  "workingDays": 0,
+  "workingHours": 0,
+  "copyright": 0,
+  "cta": {
+   "title": 0,
+   "text": 0,
+   "button": 0
+  }
+ },
+ "home": {
+  "hero": {
+   "title": 0,
+   "lines": [],
+   "image": 0,
+   "primaryButton": 0,
+   "secondaryButton": 0
+  },
+  "productsSection": {
+   "title": 0,
+   "subtitle": 0
+  },
+  "why": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0,
+   "items": [
+    {
+     "icon": 0,
+     "label": 0,
+     "title": 0,
+     "text": 0
+    }
+   ]
+  },
+  "process": {
+   "title": 0,
+   "image": 0,
+   "steps": [
+    {
+     "title": 0,
+     "points": []
+    }
+   ]
+  }
+ },
+ "about": {
+  "banner": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0
+  },
+  "heritage": {
+   "title": 0,
+   "image": 0,
+   "paragraphs": []
+  },
+  "trusted": {
+   "title": 0,
+   "subtitle": 0,
+   "items": [
+    {
+     "title": 0,
+     "text": 0
+    }
+   ]
+  },
+  "vision": {
+   "title": 0,
+   "subtitle": 0,
+   "text": 0
+  },
+  "mission": {
+   "title": 0,
+   "subtitle": 0,
+   "text": 0
+  }
+ },
+ "productsPage": {
+  "banner": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0
+  },
+  "delivery": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0,
+   "paragraphs": []
+  }
+ },
+ "blog": {
+  "banner": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0
+  },
+  "categories": [],
+  "posts": [
+   {
+    "slug": 0,
+    "title": 0,
+    "category": 0,
+    "date": 0,
+    "image": 0,
+    "excerpt": 0,
+    "published": 0,
+    "body": 0
+   }
+  ]
+ },
+ "contact": {
+  "banner": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0
+  },
+  "formTitle": 0,
+  "formText": 0,
+  "website": 0,
+  "mapQuery": 0,
+  "mapLink": 0,
+  "hours": [
+   {
+    "day": 0,
+    "time": 0
+   }
+  ],
+  "hoursNote": 0
+ },
+ "order": {
+  "banner": {
+   "title": 0,
+   "subtitle": 0,
+   "image": 0
+  },
+  "formTitle": 0,
+  "formText": 0,
+  "deliveryFee": 0,
+  "deliveryFeeNote": 0,
+  "helpText": 0
+ }
+}

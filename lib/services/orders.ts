@@ -2,10 +2,14 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { db } from "@/lib/supabase/admin";
 import { pricePerBag } from "@/lib/format";
-import type { Order, OrderStatus } from "@/lib/types";
+import { checkOrder, normalizeGhanaPhone } from "@/lib/validate";
+import type { BlockedPhone, Order, OrderStatus } from "@/lib/types";
 import { getProduct } from "./products";
 
-export const ORDER_STATUSES: OrderStatus[] = ["new", "confirmed", "delivered", "cancelled"];
+export const ORDER_STATUSES: OrderStatus[] = ["new", "confirmed", "unreachable", "delivered", "cancelled"];
+
+/** Orders marked "unreachable" are closed (cancelled) after this many hours. */
+export const UNREACHABLE_CLOSE_HOURS = 48;
 
 export class OrderError extends Error {}
 
@@ -16,13 +20,24 @@ const makeRef = () =>
 
 /** Creates an order from the website form. Prices are always worked out on the server. */
 export async function createWebsiteOrder(input: Record<string, unknown>) {
-  const name = str(input.name, 120);
-  const phone = str(input.phone, 40);
-  const address = str(input.address, 300);
+  const name = str(input.name, 120).replace(/\s+/g, " ");
+  const address = str(input.address, 300).replace(/\s+/g, " ");
   const email = str(input.email, 160);
   const quantity = Math.floor(Number(input.quantity));
-  if (!name || !phone || !address) throw new OrderError("Please fill in your name, phone and address.");
+  const problems = checkOrder({
+    name,
+    phone: str(input.phone, 40),
+    // Older pages (still open in a browser) don't send the confirm box: fall back to the phone.
+    phoneConfirm: typeof input.phoneConfirm === "string" ? str(input.phoneConfirm, 40) : str(input.phone, 40),
+    address,
+    email,
+  });
+  const first = Object.values(problems)[0];
+  if (first) throw new OrderError(first);
+  const phone = normalizeGhanaPhone(str(input.phone, 40))!;
   if (!(quantity >= 1 && quantity <= 10000)) throw new OrderError("Please enter a valid quantity.");
+  if (await isBlocked(phone))
+    throw new OrderError("We could not accept this order online. Please call us to place your order.");
 
   const product = await getProduct(String(input.productId ?? ""));
   if (!product || product.status !== "available") throw new OrderError("That product is not available to order yet.");
@@ -69,7 +84,7 @@ export async function createWebsiteOrder(input: Record<string, unknown>) {
     await db().from("orders").delete().eq("id", order.id);
     throw new Error(itemError.message);
   }
-  return { ref };
+  return { ref, name, phone, address, email, quantity, productName: product.name, unit, lineTotal, deliveryDate };
 }
 
 type OrderRow = {
@@ -96,7 +111,23 @@ type OrderRow = {
 
 const n = (v: number | string | null) => (v === null ? null : Number(v));
 
+/** Closes orders that have been "unreachable" for too long. Never blocks the order list. */
+async function closeStaleUnreachable() {
+  const cutoff = new Date(Date.now() - UNREACHABLE_CLOSE_HOURS * 3600_000).toISOString();
+  try {
+    await db()
+      .from("orders")
+      .update({ status: "cancelled", unreachable_since: null })
+      .eq("status", "unreachable")
+      .lt("unreachable_since", cutoff);
+  } catch {
+    /* database not updated yet: ignore */
+  }
+}
+
 export async function listOrders(limit = 500): Promise<Order[]> {
+  await closeStaleUnreachable();
+  const blocked = new Set((await listBlocked()).map((b) => b.phone));
   const { data, error } = await db()
     .from("orders")
     .select("*, order_items(*)")
@@ -123,16 +154,51 @@ export async function listOrders(limit = 500): Promise<Order[]> {
       unitPrice: n(i.unit_price),
       lineTotal: n(i.line_total),
     })),
+    blocked: blocked.has(normalizeGhanaPhone(o.phone) ?? o.phone),
   }));
 }
 
 export async function setOrderStatus(id: string, status: OrderStatus, staffId: string) {
   if (!ORDER_STATUSES.includes(status)) throw new OrderError("Unknown status");
-  const { error } = await db().from("orders").update({ status, handled_by: staffId }).eq("id", id);
+  const { data: current } = await db().from("orders").select("status").eq("id", id).maybeSingle();
+  if (!current) throw new OrderError("Order not found");
+  if (status === "delivered" && !["confirmed", "delivered"].includes(current.status))
+    throw new OrderError("Confirm the order with the customer first. Only confirmed orders can be delivered.");
+  const update: Record<string, unknown> = { status, handled_by: staffId };
+  if (status === "unreachable") update.unreachable_since = new Date().toISOString();
+  else if (current.status === "unreachable") update.unreachable_since = null;
+  const { error } = await db().from("orders").update(update).eq("id", id);
   if (error) throw new Error(error.message);
 }
 
 export async function deleteOrder(id: string) {
   const { error } = await db().from("orders").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/* ---------------- blocked numbers ---------------- */
+
+export async function listBlocked(): Promise<BlockedPhone[]> {
+  const { data, error } = await db().from("blocked_phones").select("*").order("created_at", { ascending: false });
+  if (error) return []; // table not created yet
+  return data.map((b) => ({ phone: b.phone, reason: b.reason, createdAt: b.created_at }));
+}
+
+async function isBlocked(phone: string) {
+  const { data, error } = await db().from("blocked_phones").select("phone").eq("phone", phone).maybeSingle();
+  return !error && !!data;
+}
+
+export async function blockPhone(phoneInput: string, reason: string, staffId: string) {
+  const phone = normalizeGhanaPhone(phoneInput) ?? phoneInput.replace(/\s+/g, "").slice(0, 40);
+  if (!phone) throw new OrderError("No phone number to block");
+  const { error } = await db()
+    .from("blocked_phones")
+    .upsert({ phone, reason: reason.slice(0, 200), blocked_by: staffId });
+  if (error) throw new Error(error.message);
+}
+
+export async function unblockPhone(phone: string) {
+  const { error } = await db().from("blocked_phones").delete().eq("phone", phone);
   if (error) throw new Error(error.message);
 }

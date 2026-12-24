@@ -3,6 +3,7 @@ import { cache } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/supabase/admin";
 import type { Content } from "@/lib/types";
+import { normalizeContent } from "@/lib/content-shape";
 import { listProducts, syncProducts } from "./products";
 
 type StoredContent = Omit<Content, "products">;
@@ -20,7 +21,7 @@ export async function readContent(): Promise<Content> {
   ]);
   if (error) throw new Error(`Could not load website content: ${error.message}`);
   if (!data) throw new Error("Website content is missing. Run supabase/seed.sql in the Supabase SQL editor.");
-  return { ...(data.data as StoredContent), products };
+  return { ...normalizeContent<StoredContent>(data.data), products };
 }
 
 /** Saves dashboard edits. Keeps the previous version in content_history. */

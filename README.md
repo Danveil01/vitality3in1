@@ -72,10 +72,56 @@ This project is set up to run in StackBlitz (and other in-browser editors):
 
 Vercel is unaffected: it always uses `npm run build`.
 
+## Updates
+
+### 24 Dec 2026: order checks, team invites, alerts, phone layouts
+**Before pushing this version, run `supabase/migrations/20261224000000_order_checks_invites.sql`
+in Supabase → SQL Editor.** It only adds things (safe for live data, safe to run twice).
+
+- **Orders:** Ghana phone check (+ type it twice), real name and full address required, blocked numbers,
+  “Confirm on WhatsApp” step for customers. In the dashboard: Pending → Confirmed / Unreachable → Delivered.
+  Only confirmed orders can be delivered; unreachable orders close after 48 hours.
+- **Team:** invite by email (name, email, role). The person sets their own password at `/admin/set-password`.
+  “Forgot password?” on the sign-in page uses the same page.
+- **Alerts (optional):** email and/or WhatsApp message for every new order and contact message.
+- **Website:** two contact emails, order help line uses `{phone}`, footer year updates itself (`{year}`), cleaner banners and layouts on phones.
+
+#### One-time settings in Supabase (for invites and password reset)
+1. **Authentication → URL Configuration**
+   - **Site URL:** your live address, e.g. `https://vitalitywatergh.com` (or the Railway address).
+   - **Redirect URLs → Add URL:** `https://vitalitywatergh.com/admin/set-password`
+     (add the Railway address too, e.g. `https://xxxx.up.railway.app/admin/set-password`).
+2. **Authentication → Emails → SMTP Settings** (recommended: Supabase's built-in sender only sends a few emails an hour):
+   turn on **Custom SMTP** with Gmail:
+   host `smtp.gmail.com`, port `465`, username `vitalitypurifiedmineralwater@gmail.com`,
+   password = a Gmail **app password**, sender name `Vitality`.
+3. Optional: **Authentication → Emails → Templates → Invite user / Reset password**: change the wording, e.g.
+   “You've been invited to the Vitality dashboard. Click below to set your password.”
+4. Keep **Allow new users to sign up** OFF. Invites still work.
+
+#### Gmail app password (for invite emails and order alerts)
+Google Account of vitalitypurifiedmineralwater@gmail.com → **Security** → turn on **2-Step Verification** →
+search **App passwords** → create one named “Vitality website” → copy the 16 letters.
+
+#### Alert settings (Railway → your service → Variables)
+| Name | Example | What |
+| --- | --- | --- |
+| `SITE_URL` | `https://vitalitywatergh.com` | Link in alerts and invite emails |
+| `SMTP_USER` | `vitalitypurifiedmineralwater@gmail.com` | Gmail that sends the alerts |
+| `SMTP_PASS` | the 16-letter app password | Never the normal Gmail password |
+| `ALERT_EMAILS` | `info@vitalitywatergh.com,vitalitypurifiedmineralwater@gmail.com` | Who receives alerts |
+| `CALLMEBOT_PHONE` | `+233537930323` | WhatsApp number that receives alerts |
+| `CALLMEBOT_APIKEY` | from the CallMeBot reply | See below |
+
+Leave any of them out and that alert is simply off. **WhatsApp (CallMeBot, free, personal use):** on the phone
+that should receive alerts, save **+34 684 78 37 08** as a contact, send it the WhatsApp message
+`I allow callmebot to send me messages`, and copy the API key it replies with
+(check the current number on callmebot.com if it doesn't reply).
+
 ## Staff roles
 | Role | Can |
 | --- | --- |
-| **Admin** | Everything, including the Team page (add staff, change roles, reset passwords, deactivate) |
+| **Admin** | Everything, including the Team page (invite staff, change roles, reset passwords, deactivate) |
 | **Editor** | Website content, products & prices, blog, newsletter list |
 | **Sales** | Orders and messages |
 
@@ -95,6 +141,7 @@ Roles are defined in `lib/auth.ts` (`PERMISSIONS`). To add a new permission late
 | `messages` | Contact form messages |
 | `subscribers` | Newsletter emails |
 | `profiles` | Staff: name, email, role, active |
+| `blocked_phones` | Numbers that can't order on the website (repeat fake orders) |
 
 Images uploaded in the dashboard go into the public Supabase Storage bucket `media`. The browser uploads them directly using a one-time link from the server, which avoids Vercel's 4.5 MB request limit. Brand images live in `public/images` and deploy with the site.
 
@@ -114,9 +161,10 @@ update site_content set data = (select data from content_history where id = 123)
 ```
 app/(site)/          website pages
 app/admin/           dashboard + login
-app/api/             backend routes (orders, messages, newsletter, content, upload, team, me)
+app/api/             backend routes (orders, messages, newsletter, content, upload, team, me, auth/forgot)
 components/          header, footer, sections, forms, dashboard
-lib/services/        business logic: content, products, orders, inbox, media, team
+lib/services/        business logic: content, products, orders, inbox, media, team, notify (alerts)
+lib/validate.ts      phone / name / address checks (used by the forms and the server)
 lib/supabase/        Supabase clients (server-only admin client, login client, browser client)
 lib/auth.ts          staff session + role permissions
 proxy.ts             keeps staff logins fresh; protects /admin

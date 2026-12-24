@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/supabase/admin";
+import { checkContact, normalizeGhanaPhone } from "@/lib/validate";
 import type { Message, Subscriber } from "@/lib/types";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -14,10 +15,13 @@ export async function createMessage(input: Record<string, unknown>) {
     subject: str(input.subject, 160),
     message: str(input.message, 4000),
   };
-  if (!row.name || !row.email || !row.message) return { error: "Please fill in your name, email and message." };
+  row.name = row.name.replace(/\s+/g, " ");
+  const problem = Object.values(checkContact(row))[0];
+  if (problem) return { error: problem };
+  if (row.phone) row.phone = normalizeGhanaPhone(row.phone) ?? row.phone;
   const { error } = await db().from("messages").insert(row);
   if (error) throw new Error(error.message);
-  return { ok: true };
+  return { ok: true as const, message: row };
 }
 
 export async function listMessages(): Promise<Message[]> {

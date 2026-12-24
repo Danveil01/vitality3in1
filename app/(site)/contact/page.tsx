@@ -35,7 +35,9 @@ export default async function ContactPage() {
                 <MailIcon size={34} className="mail-dark" />
                 <div>
                   <strong>Email</strong>
-                  <a href={`mailto:${site.email}`}>{site.email}</a>
+                  {site.emails.map((e) => (
+                    <a key={e} href={`mailto:${e}`}>{e}</a>
+                  ))}
                 </div>
               </div>
               <div className="contact-card">

@@ -55,7 +55,9 @@ export default function Footer({ site, products }: { site: Content["site"]; prod
             <MailIcon size={30} />
             <div>
               <small>Email</small>
-              <a href={`mailto:${site.email}`}>{site.email}</a>
+              {site.emails.map((e) => (
+                <a key={e} href={`mailto:${e}`}>{e}</a>
+              ))}
             </div>
           </div>
           <div className="contact-line">
@@ -81,7 +83,8 @@ export default function Footer({ site, products }: { site: Content["site"]; prod
         </div>
       </div>
       <div className="container footer-bottom">
-        <span>{site.copyright}</span>
+        {/* {year} in the text becomes the current year, so it updates itself every January. */}
+        <span>{site.copyright.replace(/\{year\}/g, String(new Date().getFullYear()))}</span>
         <span className="footer-legal">
           <Link href="/contact">Privacy Policy</Link>
           <Link href="/contact">Terms</Link>

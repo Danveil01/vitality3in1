@@ -11,7 +11,10 @@ insert into public.site_content (id, data) values ('main', $json${
       "0543609550"
     ],
     "whatsapp": "233537930223",
-    "email": "vitalitypurifiedmineralwater@gmail.com",
+    "emails": [
+      "info@vitalitywatergh.com",
+      "vitalitypurifiedmineralwater@gmail.com"
+    ],
     "location": "L3 Tomfoo Kwabena Ave, Techiman",
     "deliveryZones": [
       "Bono East Region",
@@ -19,7 +22,7 @@ insert into public.site_content (id, data) values ('main', $json${
     ],
     "workingDays": "Mon-Sat",
     "workingHours": "6:00 AM-6:00 PM",
-    "copyright": "© 2025 Vitality Purified Water. All rights reserved.",
+    "copyright": "© 2019–{year} Vitality Purified Water. All rights reserved.",
     "cta": {
       "title": "Ready to order clean water today?",
       "text": "Same day delivery across Bono East, Bono region · Minimum 1 bag",
@@ -287,7 +290,7 @@ insert into public.site_content (id, data) values ('main', $json${
     "formText": "Fill in the form below and we will get back to you to confirm your order.",
     "deliveryFee": null,
     "deliveryFeeNote": "Confirmed when we call you",
-    "helpText": "Need help? Call us on 0537930223"
+    "helpText": "Need help? Call us on {phone}"
   }
 }$json$::jsonb)
 on conflict (id) do nothing;
