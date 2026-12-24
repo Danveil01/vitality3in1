@@ -25,14 +25,16 @@ export default async function ProductsPage() {
           <path d="M0 60C200 0 420 0 640 40S1100 100 1440 20V0H0Z" fill="#ffffff" />
         </svg>
         <div className="container delivery-grid">
-          <div>
+          <div className="delivery-head">
             <h2>{d.title}</h2>
             <p className="delivery-sub">{d.subtitle}</p>
+          </div>
+          <img className="delivery-truck" src={d.image} alt="Vitality delivery truck" loading="lazy" />
+          <div className="delivery-body">
             {d.paragraphs.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
           </div>
-          <img src={d.image} alt="Vitality delivery truck" loading="lazy" />
         </div>
       </section>
 

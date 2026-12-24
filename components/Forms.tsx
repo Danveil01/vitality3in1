@@ -154,7 +154,10 @@ export function OrderForm({
   const [productId, setProductId] = useState(
     available.find((p) => p.id === initialProduct)?.id ?? available[0]?.id ?? ""
   );
-  const [qty, setQty] = useState(1);
+  // What the customer typed (can be empty while they edit) and the number we use.
+  const [qtyText, setQtyText] = useState("1");
+  const qty = Math.min(10000, Math.max(0, Math.floor(Number(qtyText) || 0)));
+  const setQty = (n: number) => setQtyText(String(Math.min(10000, Math.max(1, n))));
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -162,7 +165,7 @@ export function OrderForm({
   const [done, setDone] = useState<Done | null>(null);
 
   const product = products.find((p) => p.id === productId);
-  const unit = product ? pricePerBag(product, qty) : null;
+  const unit = product && qty > 0 ? pricePerBag(product, qty) : null;
   const subtotal = unit !== null ? unit * qty : null;
   const total = subtotal !== null && deliveryFee !== null ? subtotal + deliveryFee : subtotal;
   const validPhone = normalizeGhanaPhone(phone);
@@ -187,7 +190,7 @@ export function OrderForm({
           <dt>Price per bag</dt>
           <dd>{money(unit)}</dd>
           <dt>Quantity</dt>
-          <dd>{qty}</dd>
+          <dd>{qty || "—"}</dd>
           <dt>Subtotal</dt>
           <dd>{money(subtotal)}</dd>
           <dt>Delivery fee</dt>
@@ -245,8 +248,10 @@ export function OrderForm({
             address: data.address,
             email: data.email,
           });
-          setErrors(problems);
-          if (Object.keys(problems).length) {
+          const allProblems: Errors = { ...problems };
+          if (qty < 1) allProblems.quantity = "Please enter how many bags you want.";
+          setErrors(allProblems);
+          if (Object.keys(allProblems).length) {
             setState("error");
             setError("Please correct the highlighted fields.");
             const first = form.querySelector<HTMLElement>("[aria-invalid='true']");
@@ -338,17 +343,42 @@ export function OrderForm({
               ))}
             </select>
           </label>
-          <label>
-            <span>Quantity (bags)</span>
-            <input
-              type="number"
-              min={1}
-              max={10000}
-              value={qty}
-              onChange={(e) => setQty(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))}
-              required
-            />
-          </label>
+          <div className="field">
+            <label htmlFor="qty">
+              <span>Quantity (bags)</span>
+            </label>
+            <div className="qty-stepper">
+              <button type="button" aria-label="One bag less" onClick={() => setQty((qty || 1) - 1)} disabled={qty <= 1}>
+                −
+              </button>
+              <input
+                id="qty"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                value={qtyText}
+                aria-invalid={!!errors.quantity}
+                onChange={(e) => {
+                  setQtyText(e.target.value.replace(/\D/g, "").slice(0, 5));
+                  if (errors.quantity) setErrors({ ...errors, quantity: undefined });
+                }}
+                onBlur={() => qtyText !== "" && setQty(qty || 1)}
+                onFocus={(e) => e.target.select()}
+              />
+              <button
+                type="button"
+                aria-label="One bag more"
+                onClick={() => {
+                  setQty(qty + 1);
+                  if (errors.quantity) setErrors({ ...errors, quantity: undefined });
+                }}
+              >
+                +
+              </button>
+            </div>
+            <FieldError msg={errors.quantity} />
+          </div>
           <label>
             <span>Preferred delivery date</span>
             <input name="deliveryDate" type="date" />

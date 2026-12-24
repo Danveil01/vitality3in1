@@ -79,7 +79,8 @@ export default async function HomePage() {
           <h2 className="section-heading center text-primary">{why.title}</h2>
           <p className="section-sub center text-primary">{why.subtitle}</p>
           <div className="why-grid">
-            <ul className="why-list">
+            {/* Phones: with 5 reasons, they take turns one at a time beside the cart (see globals.css) */}
+            <ul className={`why-list${why.items.length === 5 ? " why-list--cycle" : ""}`}>
               {why.items.map((it) => {
                 const Icon = featureIcons[it.icon] ?? featureIcons.shield;
                 return (
@@ -103,7 +104,7 @@ export default async function HomePage() {
                   const Icon = featureIcons[it.icon] ?? featureIcons.shield;
                   return (
                     <span key={it.title} className="orb" style={{ ["--a" as string]: `${(360 / all.length) * i - 90}deg` }}>
-                      <span className="orb-in">
+                      <span className={`orb-in orb${i + 1}`}>
                         <Icon size={22} />
                       </span>
                     </span>
