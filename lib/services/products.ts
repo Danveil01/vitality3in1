@@ -81,5 +81,10 @@ export async function syncProducts(products: Product[]) {
   let del = db().from("products").delete();
   del = keep.length ? del.not("id", "in", `(${keep.map((k) => `"${k}"`).join(",")})`) : del.neq("id", "");
   const { error } = await del;
-  if (error) throw new Error(`Could not remove products: ${error.message}`);
+  if (error) {
+    // A product with sales, trips or stock in the business records can't disappear from history.
+    if (error.code === "23503" || /foreign key/i.test(error.message))
+      throw new Error("A product you removed already has sales, trips or stock records. Set it to “Coming soon” instead of removing it.");
+    throw new Error(`Could not remove products: ${error.message}`);
+  }
 }

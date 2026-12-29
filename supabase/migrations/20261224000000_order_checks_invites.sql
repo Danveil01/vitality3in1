@@ -13,7 +13,7 @@ alter table public.orders
   add constraint orders_status_check
   check (status in ('new', 'confirmed', 'unreachable', 'delivered', 'cancelled'));
 
--- When an order was last moved to "unreachable" (used to close it after 24 hours).
+-- When an order was last moved to "unreachable" (used to close it after 48 hours).
 alter table public.orders add column if not exists unreachable_since timestamptz;
 
 -- 2) Phone numbers blocked from ordering (repeat fake orders).

@@ -3,9 +3,34 @@ import { CtaBar, Doves, PageBanner } from "@/components/Sections";
 
 export const metadata = { title: "About Us" };
 
+const DEFAULT_CARD_TITLES = ["Built on expertise", "Rooted in community", "Our promise"];
+
+const GearIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+  </svg>
+);
+const CommunityIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+);
+const DropIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M12 2.7S5 10 5 14.5a7 7 0 0 0 14 0C19 10 12 2.7 12 2.7Z" />
+  </svg>
+);
+const HERITAGE_ICONS = [GearIcon, CommunityIcon, DropIcon];
+
 /* eslint-disable @next/next/no-img-element */
 export default async function AboutPage() {
   const { about, site } = await getContent();
+  const [lead, ...rest] = about.heritage.paragraphs;
+  const titles = about.heritage.cardTitles?.length ? about.heritage.cardTitles : DEFAULT_CARD_TITLES;
   return (
     <>
       <PageBanner banner={about.banner} />
@@ -16,13 +41,26 @@ export default async function AboutPage() {
           <div className="heritage-art">
             <img src={about.heritage.image} alt="Vitality Purified sachet with splash and ice" loading="lazy" />
           </div>
-          <div>
+          <div className="heritage-copy">
+            <span className="eyebrow">Our story</span>
             <h2 className="h2 text-primary">{about.heritage.title}</h2>
-            {about.heritage.paragraphs.map((p, i) => (
-              <p key={i} className="prose-p">
-                {p}
-              </p>
-            ))}
+            {lead && <p className="heritage-lead">{lead}</p>}
+            {rest.length > 0 && (
+              <div className="heritage-cards">
+                {rest.map((p, i) => {
+                  const Icon = HERITAGE_ICONS[i % HERITAGE_ICONS.length];
+                  return (
+                    <article key={i} className="heritage-card">
+                      <span className="heritage-icon">
+                        <Icon />
+                      </span>
+                      <h3>{titles[i] ?? ""}</h3>
+                      <p>{p}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>

@@ -1,10 +1,23 @@
 import "server-only";
 import { db } from "@/lib/supabase/admin";
 import type { Role } from "@/lib/auth";
+import { GRANTABLE, STAFF_DEFAULT, type Permission } from "@/lib/permissions";
 import type { TeamMember } from "@/lib/types";
 
-const ROLES: Role[] = ["admin", "editor", "sales"];
+const ROLES: Role[] = ["super_admin", "admin", "staff", "production", "editor", "sales"];
 export class TeamError extends Error {}
+
+/** Who is making the change (only a super admin may hand out or change super admin). */
+export type Actor = { id: string; role: Role };
+
+function checkRole(role: Role, actor: Actor) {
+  if (!ROLES.includes(role)) throw new TeamError("Choose a role");
+  if (role === "super_admin" && actor.role !== "super_admin")
+    throw new TeamError("Only the super admin (developer) can give super admin access.");
+}
+
+const cleanPermissions = (list: unknown): Permission[] =>
+  Array.isArray(list) ? (list.filter((p) => (GRANTABLE as string[]).includes(String(p))) as Permission[]) : [];
 
 type AuthInfo = { invited: boolean };
 
@@ -32,6 +45,7 @@ export async function listTeam(): Promise<TeamMember[]> {
     email: p.email,
     fullName: p.full_name,
     role: p.role,
+    permissions: p.permissions ?? [],
     active: p.active,
     status: !p.active ? "deactivated" : auth.get(p.id)?.invited ? "invited" : "active",
     createdAt: p.created_at,
@@ -45,11 +59,15 @@ const cleanEmail = (e: string) => {
 };
 
 /** Sends an email invite. The person clicks the link, sets a password and lands in the dashboard. */
-export async function inviteMember(input: { email: string; fullName: string; role: Role }, redirectTo: string) {
+export async function inviteMember(
+  input: { email: string; fullName: string; role: Role; permissions?: unknown },
+  redirectTo: string,
+  actor: Actor
+) {
   const email = cleanEmail(input.email);
   const fullName = input.fullName.trim().slice(0, 120);
   if (!fullName) throw new TeamError("Enter the person's name");
-  if (!ROLES.includes(input.role)) throw new TeamError("Choose a role");
+  checkRole(input.role, actor);
   const { data: existing } = await db().from("profiles").select("id").eq("email", email).maybeSingle();
   if (existing) throw new TeamError("This email is already on the team. Use Resend invite or Reset password instead.");
 
@@ -60,7 +78,7 @@ export async function inviteMember(input: { email: string; fullName: string; rol
   if (error || !data.user) throw new TeamError(inviteError(error?.message));
   const { error: pErr } = await db()
     .from("profiles")
-    .upsert({ id: data.user.id, email, full_name: fullName, role: input.role, active: true });
+    .upsert({ id: data.user.id, email, full_name: fullName, role: input.role, active: true, ...permsFor(input) });
   if (pErr) throw new Error(pErr.message);
 }
 
@@ -85,19 +103,30 @@ function inviteError(msg = "") {
   return msg || "Could not send the invite";
 }
 
+/** Staff get the parts ticked for them (or the default set); other roles need none. */
+function permsFor(input: { role: Role; permissions?: unknown }) {
+  if (input.role !== "staff") return { permissions: [] as string[] };
+  const chosen = cleanPermissions(input.permissions);
+  return { permissions: input.permissions === undefined ? STAFF_DEFAULT : chosen };
+}
+
 async function activeAdmins() {
   const { count } = await db()
     .from("profiles")
     .select("id", { count: "exact", head: true })
-    .eq("role", "admin")
+    .in("role", ["admin", "super_admin"])
     .eq("active", true);
   return count ?? 0;
 }
+const isAdminLike = (r: string) => r === "admin" || r === "super_admin";
 
-export async function addMember(input: { email: string; fullName: string; role: Role; password: string }) {
+export async function addMember(
+  input: { email: string; fullName: string; role: Role; password: string; permissions?: unknown },
+  actor: Actor
+) {
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TeamError("Enter a valid email");
-  if (!ROLES.includes(input.role)) throw new TeamError("Choose a role");
+  checkRole(input.role, actor);
   if (!input.password || input.password.length < 8) throw new TeamError("Password must be at least 8 characters");
 
   const { data, error } = await db().auth.admin.createUser({
@@ -110,27 +139,33 @@ export async function addMember(input: { email: string; fullName: string; role: 
   // The database trigger created the profile; now set the chosen role and name.
   const { error: pErr } = await db()
     .from("profiles")
-    .upsert({ id: data.user.id, email, full_name: input.fullName.trim(), role: input.role, active: true });
+    .upsert({ id: data.user.id, email, full_name: input.fullName.trim(), role: input.role, active: true, ...permsFor(input) });
   if (pErr) throw new Error(pErr.message);
 }
 
 export async function updateMember(
   id: string,
-  changes: { role?: Role; active?: boolean; fullName?: string; password?: string },
-  actingId: string
+  changes: { role?: Role; active?: boolean; fullName?: string; password?: string; permissions?: unknown },
+  actor: Actor
 ) {
+  const actingId = actor.id;
   const { data: current } = await db().from("profiles").select("role, active").eq("id", id).single();
   if (!current) throw new TeamError("Team member not found");
+  if (current.role === "super_admin" && actor.role !== "super_admin")
+    throw new TeamError("Only the super admin can change the super admin's account.");
   const losingAdmin =
-    current.role === "admin" && current.active && ((changes.role && changes.role !== "admin") || changes.active === false);
+    isAdminLike(current.role) && current.active && ((changes.role && !isAdminLike(changes.role)) || changes.active === false);
   if (losingAdmin && (await activeAdmins()) <= 1) throw new TeamError("Keep at least one active admin");
   if (id === actingId && changes.active === false) throw new TeamError("You cannot deactivate yourself");
 
   const update: Record<string, unknown> = {};
   if (changes.role) {
-    if (!ROLES.includes(changes.role)) throw new TeamError("Unknown role");
+    checkRole(changes.role, actor);
     update.role = changes.role;
+    if (changes.role !== "staff") update.permissions = [];
+    else if (current.role !== "staff" && changes.permissions === undefined) update.permissions = STAFF_DEFAULT;
   }
+  if (changes.permissions !== undefined) update.permissions = cleanPermissions(changes.permissions);
   if (typeof changes.active === "boolean") update.active = changes.active;
   if (typeof changes.fullName === "string") update.full_name = changes.fullName.trim().slice(0, 120);
   if (Object.keys(update).length) {
@@ -153,10 +188,12 @@ export async function updateMember(
   }
 }
 
-export async function removeMember(id: string, actingId: string) {
-  if (id === actingId) throw new TeamError("You cannot remove yourself");
+export async function removeMember(id: string, actor: Actor) {
+  if (id === actor.id) throw new TeamError("You cannot remove yourself");
   const { data: current } = await db().from("profiles").select("role, active").eq("id", id).single();
-  if (current?.role === "admin" && current.active && (await activeAdmins()) <= 1)
+  if (current?.role === "super_admin" && actor.role !== "super_admin")
+    throw new TeamError("Only the super admin can remove the super admin.");
+  if (current && isAdminLike(current.role) && current.active && (await activeAdmins()) <= 1)
     throw new TeamError("Keep at least one active admin");
   const { error } = await db().auth.admin.deleteUser(id);
   if (error) throw new TeamError(error.message);
