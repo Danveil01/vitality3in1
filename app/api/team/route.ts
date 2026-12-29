@@ -26,9 +26,9 @@ export async function POST(req: Request) {
   if (auth instanceof Response) return auth;
   try {
     const b = await req.json();
-    const member = { email: String(b.email ?? ""), fullName: String(b.fullName ?? ""), role: b.role };
-    if (b.password) await addMember({ ...member, password: String(b.password) });
-    else await inviteMember(member, `${siteUrl(req)}/admin/set-password`);
+    const member = { email: String(b.email ?? ""), fullName: String(b.fullName ?? ""), role: b.role, permissions: b.permissions };
+    if (b.password) await addMember({ ...member, password: String(b.password) }, auth);
+    else await inviteMember(member, `${siteUrl(req)}/admin/set-password`, auth);
     return NextResponse.json(await listTeam());
   } catch (e) {
     return fail(e);
@@ -41,7 +41,7 @@ export async function PATCH(req: Request) {
   try {
     const { id, resend, ...changes } = await req.json();
     if (resend) await resendInvite(String(id), `${siteUrl(req)}/admin/set-password`);
-    else await updateMember(String(id), changes, auth.id);
+    else await updateMember(String(id), changes, auth);
     return NextResponse.json(await listTeam());
   } catch (e) {
     return fail(e);
@@ -53,7 +53,7 @@ export async function DELETE(req: Request) {
   if (auth instanceof Response) return auth;
   try {
     const { id } = await req.json();
-    await removeMember(String(id), auth.id);
+    await removeMember(String(id), auth);
     return NextResponse.json(await listTeam());
   } catch (e) {
     return fail(e);

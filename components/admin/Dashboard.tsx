@@ -7,9 +7,10 @@ import { formatDate, money, telHref, whatsappHref } from "@/lib/format";
 import { intlPhone, prettyPhone } from "@/lib/validate";
 import { browserClient } from "@/lib/supabase/browser";
 import FieldEditor from "./FieldEditor";
+import { BIZ_TABS, BusinessScreen, GROUP_LABEL, api, type BizTab, type Boot } from "./BizIndex";
+import { GRANTABLE, PARTS, ROLE_INFO, STAFF_DEFAULT, type Permission, type Role } from "@/lib/permissions";
 
-type Permission = "editContent" | "viewSubscribers" | "handleOrders" | "handleMessages" | "manageTeam";
-type Me = { id: string; email: string; fullName: string; role: "admin" | "editor" | "sales"; permissions: Permission[] };
+type Me = { id: string; email: string; fullName: string; role: Role; permissions: Permission[] };
 
 type Tab =
   | "overview"
@@ -24,7 +25,8 @@ type Tab =
   | "messages"
   | "subscribers"
   | "team"
-  | "account";
+  | "account"
+  | BizTab;
 
 const CONTENT_TABS: { id: Tab; label: string; page?: string; help: string }[] = [
   { id: "site", label: "Contact info & footer", page: "/", help: "Brand name, phone numbers, email, location, delivery zones, opening hours and the “Ready to order” bar." },
@@ -36,11 +38,6 @@ const CONTENT_TABS: { id: Tab; label: string; page?: string; help: string }[] = 
   { id: "order", label: "Order page", page: "/order", help: "Banner, form text and delivery fee." },
 ];
 
-const ROLE_LABEL: Record<Me["role"], string> = {
-  admin: "Admin: everything",
-  editor: "Editor: website content & blog",
-  sales: "Sales: orders & messages",
-};
 
 const POST_TEMPLATE: Post = {
   slug: "",
@@ -94,6 +91,14 @@ export default function Dashboard() {
   const [subs, setSubs] = useState<Subscriber[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const reloadBoot = useCallback(async () => {
+    try {
+      setBoot(await api<Boot>("/api/m/bootstrap"));
+    } catch (e) {
+      setLoadError((e as Error).message);
+    }
+  }, []);
 
   const may = useCallback((p: Permission) => !!me?.permissions.includes(p), [me]);
 
@@ -120,6 +125,14 @@ export default function Dashboard() {
       try {
         const who: Me = await jsonFetch("/api/me");
         setMe(who);
+        const bizTabs = BIZ_TABS.filter((t) => t.need.some((n) => who.permissions.includes(n)));
+        if (bizTabs.length) {
+          setBoot(await api<Boot>("/api/m/bootstrap"));
+          // People who only work on the business side start on their first business screen.
+          const siteSide = (["editContent", "handleOrders", "handleMessages", "viewSubscribers"] as Permission[]).some((p) => who.permissions.includes(p));
+          if (!siteSide) setTab(bizTabs[0].id);
+          else if (who.permissions.includes("reports:view")) setTab("today");
+        }
         if (who.permissions.includes("editContent")) {
           const c: Content = await jsonFetch("/api/content");
           setContent(c);
@@ -188,16 +201,19 @@ export default function Dashboard() {
         <button className="a-btn a-btn--ghost" onClick={signOut}>Back to sign in</button>
       </div>
     );
-  if (!me || (may("editContent") && !content)) return <div className="a-loading">Loading dashboard…</div>;
+  const bizTabs = BIZ_TABS.filter((t) => t.need.some((n) => may(n)));
+  if (!me || (may("editContent") && !content) || (bizTabs.length && !boot)) return <div className="a-loading">Loading dashboard…</div>;
 
   const set = <K extends keyof Content>(k: K, v: Content[K]) => content && setContent({ ...content, [k]: v });
   const current = CONTENT_TABS.find((t) => t.id === tab);
+  const currentBiz = bizTabs.find((t) => t.id === tab);
+  const siteSide = may("editContent") || may("handleOrders") || may("handleMessages") || may("viewSubscribers");
   const titles: Partial<Record<Tab, string>> = {
     overview: "Overview",
     orders: "Orders",
     messages: "Messages",
     subscribers: "Newsletter",
-    team: "Team",
+    team: "Team & access",
     account: "My account",
   };
 
@@ -213,8 +229,22 @@ export default function Dashboard() {
           </div>
         </div>
         <nav>
-          <button className={tab === "overview" ? "is-active" : ""} onClick={() => go("overview")}>Overview</button>
-          {(may("handleOrders") || may("handleMessages") || may("viewSubscribers")) && <p className="a-nav-label">Inbox</p>}
+          {(["daily", "money", "people"] as const).map((g) => {
+            const list = bizTabs.filter((t) => t.group === g);
+            return list.length ? (
+              <div key={g} className="a-navgroup">
+                <p className="a-nav-label">{GROUP_LABEL[g]}</p>
+                {list.map((t) => (
+                  <button key={t.id} className={tab === t.id ? "is-active" : ""} onClick={() => go(t.id)}>
+                    <NavIcon name={t.icon} />
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            ) : null;
+          })}
+          {siteSide && <p className="a-nav-label">Website</p>}
+          {siteSide && <button className={tab === "overview" ? "is-active" : ""} onClick={() => go("overview")}>Website overview</button>}
           {may("handleOrders") && (
             <button className={tab === "orders" ? "is-active" : ""} onClick={() => go("orders")}>
               Orders {newOrders > 0 && <span className="a-badge">{newOrders}</span>}
@@ -242,14 +272,17 @@ export default function Dashboard() {
           )}
           <p className="a-nav-label">Settings</p>
           {may("manageTeam") && (
-            <button className={tab === "team" ? "is-active" : ""} onClick={() => go("team")}>Team</button>
+            <button className={tab === "team" ? "is-active" : ""} onClick={() => go("team")}>Team &amp; access</button>
           )}
+          {bizTabs.filter((t) => t.group === "system").map((t) => (
+            <button key={t.id} className={tab === t.id ? "is-active" : ""} onClick={() => go(t.id)}><NavIcon name={t.icon} />{t.label}</button>
+          ))}
           <button className={tab === "account" ? "is-active" : ""} onClick={() => go("account")}>My account</button>
         </nav>
         <div className="a-side-foot">
           <div className="a-me">
             <strong>{me.fullName || me.email.split("@")[0]}</strong>
-            <small>{me.role}</small>
+            <small>{ROLE_INFO[me.role]?.label ?? me.role}</small>
           </div>
           <Link href="/" target="_blank">View website ↗</Link>
           <button onClick={signOut}>Log out</button>
@@ -260,14 +293,14 @@ export default function Dashboard() {
         <header className="a-top">
           <div className="a-top-row">
             <button className="a-menu" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">☰</button>
-            <h1>{current?.label ?? titles[tab]}</h1>
+            <h1>{current?.label ?? currentBiz?.label ?? titles[tab]}</h1>
             {current?.page && (
               <Link className="a-btn a-btn--ghost a-preview" href={current.page} target="_blank" title="Preview page">
                 <span className="a-preview-text">Preview page </span>↗
               </Link>
             )}
           </div>
-          {current && <p>{current.help}</p>}
+          {(current ?? currentBiz) && <p>{(current ?? currentBiz)!.help}</p>}
         </header>
 
         {(dirty || saving) && (
@@ -283,7 +316,8 @@ export default function Dashboard() {
         )}
 
         <div className="a-content">
-          {tab === "overview" && <Overview me={me} may={may} content={content} orders={orders} messages={messages} subs={subs} go={go} />}
+          {currentBiz && boot && <BusinessScreen tab={currentBiz.id} boot={boot} reloadBoot={reloadBoot} may={may} flash={flash} go={go} />}
+          {tab === "overview" && siteSide && <Overview me={me} may={may} content={content} orders={orders} messages={messages} subs={subs} go={go} />}
           {content && (
             <>
               {tab === "site" && <FieldEditor name="site" value={content.site} ctx={ctx} onChange={(v) => set("site", v)} />}
@@ -323,6 +357,33 @@ export default function Dashboard() {
 
       {toast && <div className={`a-toast ${toast.error ? "is-error" : ""}`}>{toast.text}</div>}
     </div>
+  );
+}
+
+/* ---------------- menu icons (simple line icons, no extra library) ---------------- */
+const ICONS: Record<string, string> = {
+  home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  truck: "M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
+  receipt: "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM8 8h8M8 12h8M8 16h5",
+  users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 6v1",
+  check: "M4 12l5 5L20 6",
+  factory: "M2 21V10l6 4V10l6 4V4h6v17zM6 18h2M11 18h2M16 18h2",
+  roll: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  wallet: "M3 7h18v13H3zM3 7l3-4h12l3 4M16 13h2",
+  calendar: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4",
+  cash: "M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v.01M18 15v.01",
+  trophy: "M7 4h10v4a5 5 0 0 1-10 0zM7 6H3a3 3 0 0 0 4 4M17 6h4a3 3 0 0 1-4 4M12 13v4M8 21h8M9 17h6",
+  id: "M3 5h18v14H3zM9 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM5 17a4 4 0 0 1 8 0M15 9h3M15 13h3",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  bug: "M8 6a4 4 0 0 1 8 0v2H8zM6 10h12v4a6 6 0 0 1-12 0zM2 13h4M18 13h4M4 7l3 2M20 7l-3 2M4 20l3-3M20 20l-3-3",
+};
+function NavIcon({ name }: { name: string }) {
+  return (
+    <svg className="a-navicon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name] ?? ICONS.list} />
+    </svg>
   );
 }
 
@@ -691,10 +752,88 @@ const MEMBER_STATUS: Record<TeamMember["status"], string> = {
   deactivated: "Deactivated",
 };
 
+const SITE_EXTRAS: { id: Permission; label: string }[] = [
+  { id: "handleOrders", label: "Website orders" },
+  { id: "handleMessages", label: "Website messages" },
+  { id: "editContent", label: "Edit website content" },
+  { id: "viewSubscribers", label: "Newsletter list" },
+];
+
+function RoleSelect({ value, me, onChange, disabled }: { value: Role; me: Me; onChange: (r: Role) => void; disabled?: boolean }) {
+  const roles = (Object.keys(ROLE_INFO) as Role[]).filter((r) => r !== "super_admin" || me.role === "super_admin" || value === "super_admin");
+  return (
+    <span className="b-role">
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as Role)}>
+        {roles.map((r) => (
+          <option key={r} value={r}>{ROLE_INFO[r].label}</option>
+        ))}
+      </select>
+      <small>{ROLE_INFO[value]?.help}</small>
+    </span>
+  );
+}
+
+/** For "staff": choose None / View / Edit for each business part, plus website extras. */
+function AccessEditor({ value, onChange, disabled }: { value: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
+  const set = new Set(value.filter((p) => (GRANTABLE as string[]).includes(p)));
+  const level = (part: string) => (set.has(`${part}:edit`) ? "edit" : set.has(`${part}:view`) ? "view" : "none");
+  const choose = (part: string, l: string) => {
+    set.delete(`${part}:edit`);
+    set.delete(`${part}:view`);
+    if (l !== "none") set.add(`${part}:${l}`);
+    onChange([...set]);
+  };
+  return (
+    <div className="b-access">
+      {PARTS.map((p) => (
+        <div key={p.id} className="b-access-row">
+          <span>{p.label}</span>
+          <div className="b-seg">
+            {(["none", "view", "edit"] as const).map((l) => (
+              <button type="button" key={l} disabled={disabled} className={level(p.id) === l ? "is-on" : ""} onClick={() => choose(p.id, l)}>
+                {l === "none" ? "No access" : l === "view" ? "View" : "View & edit"}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="b-access-extras">
+        {SITE_EXTRAS.map((x) => (
+          <label key={x.id}>
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={set.has(x.id)}
+              onChange={(e) => {
+                if (e.target.checked) set.add(x.id);
+                else set.delete(x.id);
+                onChange([...set]);
+              }}
+            />
+            {x.label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MemberAccess({ t, busy, save }: { t: TeamMember; busy: boolean; save: (perms: string[]) => void }) {
+  const [draft, setDraft] = useState<string[]>(t.permissions ?? []);
+  const changed = JSON.stringify([...draft].sort()) !== JSON.stringify([...(t.permissions ?? [])].sort());
+  return (
+    <details className="b-access-wrap">
+      <summary>What {t.fullName.split(" ")[0] || "they"} can use ({(t.permissions ?? []).length} ticked)</summary>
+      <AccessEditor value={draft} onChange={setDraft} disabled={busy} />
+      {changed && <button className="a-btn a-btn--primary" disabled={busy} onClick={() => save(draft)}>Save access</button>}
+    </details>
+  );
+}
+
 function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => void }) {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [busy, setBusy] = useState(false);
-  const blank = { fullName: "", email: "", role: "sales", password: "" };
+  const blank = { fullName: "", email: "", role: "staff" as Role, password: "", permissions: [...STAFF_DEFAULT] as string[] };
   const [form, setForm] = useState(blank);
   const [usePassword, setUsePassword] = useState(false);
 
@@ -735,11 +874,13 @@ function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => vo
         >
           <input placeholder="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
           <input type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            <option value="sales">{ROLE_LABEL.sales}</option>
-            <option value="editor">{ROLE_LABEL.editor}</option>
-            <option value="admin">{ROLE_LABEL.admin}</option>
-          </select>
+          <RoleSelect value={form.role} me={me} onChange={(role) => setForm({ ...form, role })} />
+          {form.role === "staff" && (
+            <div className="b-access-new">
+              <p className="a-hint">Choose what this person can use (for example a manager, secretary or sales rep):</p>
+              <AccessEditor value={form.permissions} onChange={(permissions) => setForm({ ...form, permissions })} />
+            </div>
+          )}
           {usePassword && (
             <input placeholder="Temporary password (8+ characters)" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
           )}
@@ -770,12 +911,9 @@ function TeamView({ me, flash }: { me: Me; flash: (t: string, e?: boolean) => vo
               <div className="a-member-controls">
                 <label>
                   <span>Role</span>
-                  <select value={t.role} disabled={busy} onChange={(e) => call("PATCH", { id: t.id, role: e.target.value }, "Role updated")}>
-                    <option value="admin">Admin</option>
-                    <option value="editor">Editor</option>
-                    <option value="sales">Sales</option>
-                  </select>
+                  <RoleSelect value={t.role} me={me} disabled={busy || (t.role === "super_admin" && me.role !== "super_admin")} onChange={(role) => call("PATCH", { id: t.id, role }, "Role updated")} />
                 </label>
+                {t.role === "staff" && <MemberAccess key={(t.permissions ?? []).join()} t={t} busy={busy} save={(permissions) => call("PATCH", { id: t.id, permissions }, "Access saved")} />}
                 <div className="a-row-actions">
                   {t.status === "invited" ? (
                     <>
@@ -848,7 +986,7 @@ function AccountView({
     <>
       <section className="a-card">
         <h2>Your name</h2>
-        <p className="a-hint">{me.email} · {ROLE_LABEL[me.role]}</p>
+        <p className="a-hint">{me.email} · {ROLE_INFO[me.role]?.label ?? me.role}</p>
         <form
           className="a-team-form"
           onSubmit={async (e) => {

@@ -111,3 +111,13 @@ export function alertNewMessage(m: { name: string; email: string; phone: string;
     m.email
   );
 }
+
+/** For reports (the daily summary): sends on both channels and says what happened to each. */
+export async function sendReport(subject: string, text: string, waText: string) {
+  const emailOn = !!(env("SMTP_USER") && env("SMTP_PASS") && env("ALERT_EMAILS"));
+  const waOn = !!(env("CALLMEBOT_PHONE") && env("CALLMEBOT_APIKEY"));
+  const [e, w] = await Promise.allSettled([emailOn ? sendEmail(subject, text) : null, waOn ? sendWhatsApp(waText) : null]);
+  const say = (on: boolean, r: PromiseSettledResult<unknown>) =>
+    !on ? "not set up" : r.status === "fulfilled" ? "sent" : `failed: ${String((r as PromiseRejectedResult).reason?.message ?? r.reason).slice(0, 120)}`;
+  return { email: say(emailOn, e), whatsapp: say(waOn, w) };
+}

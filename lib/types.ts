@@ -63,7 +63,13 @@ export type Content = {
   };
   about: {
     banner: Banner;
-    heritage: { title: string; image: string; paragraphs: string[] };
+    heritage: {
+      title: string;
+      image: string;
+      paragraphs: string[];
+      /** Optional titles for the cards under the first paragraph (defaults are used if missing). */
+      cardTitles?: string[];
+    };
     trusted: { title: string; subtitle: string; items: { title: string; text: string }[] };
     vision: { title: string; subtitle: string; text: string };
     mission: { title: string; subtitle: string; text: string };
@@ -141,7 +147,9 @@ export type TeamMember = {
   id: string;
   email: string;
   fullName: string;
-  role: "admin" | "editor" | "sales";
+  role: "super_admin" | "admin" | "staff" | "production" | "editor" | "sales";
+  /** Parts a "staff" member may use (e.g. "trips:edit"). */
+  permissions: string[];
   active: boolean;
   /** "invited" = email sent, password not set yet. */
   status: "active" | "invited" | "deactivated";
